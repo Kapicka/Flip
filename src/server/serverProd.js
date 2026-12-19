@@ -1,79 +1,47 @@
 const express = require('express')
+const path = require('node:path')
 const initMessenger = require('./messengerServer')
-const app = express()
-const server = require('http').Server(app)
 const db = require('./Db')
-const cors = require('cors')
-const port = process.env.PORT || 8081
 
-app.use(cors())
-app.use(express.json())
+function start(port = process.env.PORT || 8081) {
+    const app = express()
+    app.disable('x-powered-by')
+    app.use(express.json({ limit: '4kb' }))
 
-app.get('/scores/single/', (req, res) => {
-    db.single.getGames()
-        .then(games => res.json(games))
-        .catch(err => console.error(err))
-})
-app.get('/test/', (req, res) => {
-    res.json({ "ok": "OK" })
-})
-app.get('/scores/multi/', (req, res) => {
-    db.multi.getGames()
-        .then(games => res.send(games).end())
-        .catch(err => console.error(err))
-})
-app.get('/scores/multi/rank/:score', (req, res) => {
-    db.multi.getBestThreeGames()
-        .then(games => {
-            let ret = games
-                .filter(g => g.score > req.params.score)
-            res.send(ret).end()
+    app.get('/test/', (req, res) => res.json({ ok: 'OK' }))
+    for (const mode of ['single', 'multi']) {
+        const route = '/scores/' + mode
+        app.get(route, async (req, res) => res.json(await db[mode].getGames()))
+        app.get(route + '/rank/:score', async (req, res) => {
+            const score = Number(req.params.score)
+            if (!Number.isSafeInteger(score) || score < 0) return res.sendStatus(400)
+            const games = await db[mode].getBestThreeGames()
+            res.json(games.filter(game => game.score > score))
         })
-        .catch(err => console.error(err))
-})
-app.get('/scores/single/rank/:score', (req, res) => {
-    db.single.getBestThreeGames()
-        .then(games => {
-            let ret = games
-                .filter(g => g.score > req.params.score)
-            res.send(ret).end()
-        })
-        .catch(err => console.error(err))
-})
-app.post('/scores/single/', (req, res) => {
-    const game = { score: req.body.score, players: [req.body.player] }
-    db.single.insertGame(game)
-        .then(id => {
-            res.json({ "id": id })
-        })
-        .catch(err => { throw err })
-})
-
-app.post('/scores/multi/', (req, res) => {
-    const id = req.body.id
-    const player = req.body.player
-    const score = req.body.score
-    console.log('id: ', id, ' player: ', player, ' score: ', score)
-    db.multi.gameExist(id)
-        .then(exist => {
-            if (exist) {
-                return db.multi.addPlayer(id, player)
+        app.post(route, async (req, res) => {
+            const { id, player, score } = req.body || {}
+            if (!Number.isSafeInteger(score) || score < 0 ||
+                typeof player?.name !== 'string' || player.name.length > 64 ||
+                (mode === 'multi' && (typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id)))) {
+                return res.sendStatus(400)
             }
-            const game = { "_id": id, "score": score, "players": [player,] }
-            return db.multi.insertGame(game)
+            const record = { name: player.name }
+            for (const key of ['color', 'id']) {
+                if (typeof player[key] === 'string') record[key] = player[key]
+            }
+            res.json({ id: await db[mode].save(score, record, id) })
         })
-        .then(id => res
-            .json({ "id": id })
-            .end())
-        .catch(err => { throw err })
-})
+    }
 
-app.use('/', express.static('../../dist'))
+    app.use(express.static(path.resolve(__dirname, '../../dist')))
+    app.use((err, req, res, next) => {
+        res.sendStatus([400, 413, 415].includes(err.status) ? err.status : 500)
+    })
+    const server = app.listen(port)
+    server.once('listening', () => console.log('Listening on port', server.address().port))
+    initMessenger(server)
+    return server
+}
 
-server.listen(port, () => {
-    console.log('server is listening on port ' + port)
-})
-
-initMessenger(server)
-
-
+module.exports = start
+if (require.main === module) start()

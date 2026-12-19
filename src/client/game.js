@@ -1,3 +1,4 @@
+import Phaser from "phaser"
 import HelpScene from './scenes/HelpScene'
 import GameScene from './scenes/GameScene'
 import EnterNameScene from './scenes/EnterNameScene'
@@ -13,7 +14,6 @@ import TutorialScene from './scenes/TutorialScene';
 import DisconnectScene from './scenes/DisconnectScene'
 import FirstScene from './scenes/FirstScene';
 import Display from './Display'
-import Phaser from 'phaser'
 
 
 

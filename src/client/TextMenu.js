@@ -1,7 +1,5 @@
 import Textt from "./Textt"
 import { GameObjects } from "phaser"
-import { cpus } from "os"
-import { copyFile } from "fs"
 import { EventEmitter } from "events"
 
 export default class TextMenu extends EventEmitter {

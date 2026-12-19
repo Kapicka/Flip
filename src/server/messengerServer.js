@@ -1,5 +1,4 @@
 
-const Room = require('./Room')
 const RoomManager = require('./RoomManager')
 const db = require('./Db')
 
@@ -11,10 +10,13 @@ module.exports = function initMessenger(server) {
     //MULTIPLAYER 
     multiNsp.on('connection', socket => {
         socket.emit('handshake', socket.id)
-        socket.on('playerInfo', player => {
+        socket.once('playerInfo', player => {
+            if (typeof player?.color !== 'string' || player.color.length > 64) {
+                return socket.disconnect()
+            }
             let room = RoomManager.getRoom()
             room.gameOver = false
-            room.addPlayer(player)
+            room.addPlayer({ id: socket.id, color: player.color })
             socket.join(room.id)
             if (room.full) {
                 console.log('Go!')
@@ -63,10 +65,6 @@ module.exports = function initMessenger(server) {
             socket.on('runnerhit', () => {
                 socket.to(room.id).emit('runnerhit')
             })
-            socket.on('isbest', score => {
-
-                db.multi.sendBetterGames(score, io, room.id)
-            })
             socket.on('objectmoved', info => {
                 socket.to(room.id).emit('objectmoved', info)
             })
@@ -87,16 +85,8 @@ module.exports = function initMessenger(server) {
             socket.on('highscores', () => {
                 db.multi.getGames()
                     .then(games => socket.emit('highscores', games))
-                    .catch(err => { throw err })
-            })
-            socket.on('updatename', info => {
-                console.log('trying to update', info)
-                db.multi.updateName(info.id, info.name, info.master)
+                    .catch(() => socket.emit('highscores', []))
             })
         })
     })
-
-
-
 }
-

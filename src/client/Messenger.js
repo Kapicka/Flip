@@ -1,7 +1,5 @@
-const io = require('socket.io-client')
-const host = location.host
-const root = 'http://' + host + '/'
-console.log('root', root)
+import { io } from "socket.io-client"
+const root = location.origin + "/"
 
 const Messenger = {
     socket: undefined,
@@ -85,7 +83,7 @@ function addGame(game, mode) {
     })
 }
 
-module.exports = Messenger
+export default Messenger
 
 
 
